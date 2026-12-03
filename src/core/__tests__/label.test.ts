@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Ingredient, Recipe } from '../model'
 import { copyBaseInto } from '../bases'
-import { collectAllergens, detectAllergens, estimateGrams, labelEntries, labelIngredients, labelItems, labelText, pruneLabelInfo, totalGrams, unconfirmedAllergens } from '../label'
+import { collectAllergens, detectAllergens, estimateGrams, labelEntries, labelIngredients, labelItems, labelText, pruneLabelInfo, orphanIngredientTexts, totalGrams, unconfirmedAllergens } from '../label'
 import { scaleRecipe } from '../scaling'
 
 describe('allergeni dai nomi', () => {
@@ -149,5 +149,16 @@ describe('allergeni riconosciuti ma non confermati', () => {
   it('senza scelta a mano non segnala niente', () => {
     const e = labelEntries(labelItems(frolla, 1), { extraIngredients: [{ name: 'mandorle' }] }, 1)
     expect(unconfirmedAllergens(e, undefined)).toEqual([])
+  })
+})
+
+describe('rifiniture etichetta', () => {
+  it('grammi zero o negativi di una voce aggiunta valgono come non indicati', () => {
+    const e = labelEntries(labelItems(frolla, 1), { extraIngredients: [{ name: 'glassa', grams: -50 }, { name: 'granella', grams: 0 }] }, 1)
+    expect(e.filter((x) => x.recipeName === null).map((x) => x.grams)).toEqual([null, null])
+  })
+  it('trova i testi di ingredienti non più nella ricetta', () => {
+    const info = { ingredientTexts: { farina: 'farina di grano tenero', burro: 'burro di panna', zucchero: '  ' } }
+    expect(orphanIngredientTexts(info, ['burro', 'zucchero'])).toEqual([{ key: 'farina', text: 'farina di grano tenero' }])
   })
 })

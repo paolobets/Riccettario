@@ -153,6 +153,8 @@ export interface LabelInfo {
 
 /** Ingrediente aggiunto solo all'etichetta; i grammi sono per la ricetta a fattore ×1. */
 export interface LabelExtra {
+  /** Identificativo stabile della riga (assente nei dati salvati prima del 03/12/2026). */
+  id?: string
   name: string
   grams?: number
 }

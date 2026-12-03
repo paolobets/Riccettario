@@ -139,9 +139,16 @@ export function labelEntries(items: LabelItem[], info: LabelInfo | undefined, fa
   const extras = (info?.extraIngredients ?? []).flatMap((x, i): LabelEntry[] => {
     const name = x.name.trim()
     if (!name) return []
-    return [{ name, grams: x.grams != null ? x.grams * factor : null, allergens: detectAllergens(name), toTaste: false, key: `extra:${i}`, recipeName: null }]
+    return [{ name, grams: x.grams != null && x.grams > 0 ? x.grams * factor : null, allergens: detectAllergens(name), toTaste: false, key: `extra:${i}`, recipeName: null }]
   })
   return sortByWeight([...fromRecipe, ...extras])
+}
+
+/** Testi riscritti di ingredienti non più nella ricetta (tolti o rinominati): al salvataggio si perdono. */
+export function orphanIngredientTexts(info: LabelInfo, keys: string[]): { key: string; text: string }[] {
+  return Object.entries(info.ingredientTexts ?? {})
+    .filter(([k, v]) => !keys.includes(k) && v.trim() !== '')
+    .map(([key, text]) => ({ key, text }))
 }
 
 /** Toglie i testi di ingredienti non più nella ricetta (o vuoti) e le aggiunte senza nome. */

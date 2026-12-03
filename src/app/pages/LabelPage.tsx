@@ -3,7 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '@/data/db'
 import { saveRecipe } from '@/data/repo'
-import { ALLERGENS, allergenLabel, collectAllergens, labelEntries, labelIngredients, labelItems, normalizeIngredientName, pruneLabelInfo, totalGrams, unconfirmedAllergens, type AllergenId, type LabelExtra, type LabelInfo } from '@/core'
+import { ALLERGENS, allergenLabel, collectAllergens, labelEntries, labelIngredients, labelItems, normalizeIngredientName, orphanIngredientTexts, pruneLabelInfo, totalGrams, unconfirmedAllergens, type AllergenId, type LabelExtra, type LabelInfo } from '@/core'
 import Icon from '../components/Icon'
 import NotFound from './NotFound'
 
@@ -110,6 +110,7 @@ export default function LabelPage() {
 
   const items = useMemo(() => (recipe ? labelItems(recipe, factor) : []), [recipe, factor])
   const ingredients = useMemo(() => labelEntries(items, info ?? undefined, factor), [items, info, factor])
+  const recipeKeys = useMemo(() => labelIngredients(items).map((i) => normalizeIngredientName(i.name)), [items])
   const detected = useMemo(() => collectAllergens(ingredients), [ingredients])
   const previewRef = useRef<HTMLDivElement>(null)
   const [overflow, setOverflow] = useState(false)
@@ -137,7 +138,7 @@ export default function LabelPage() {
   }
   const save = async () => {
     const clean: LabelInfo = Object.fromEntries(Object.entries(info).filter(([, v]) => v !== undefined && v !== '' && !(Array.isArray(v) && v.length === 0 && false))) as LabelInfo
-    const pruned = pruneLabelInfo(clean, labelIngredients(items).map((i) => normalizeIngredientName(i.name)))
+    const pruned = pruneLabelInfo(clean, recipeKeys)
     const kept = Object.fromEntries(Object.entries(pruned).filter(([, v]) => v !== undefined)) as LabelInfo
     await saveRecipe({ ...recipe, label: Object.keys(kept).length ? kept : undefined })
     setSaved(true)
@@ -147,6 +148,8 @@ export default function LabelPage() {
     window.print()
   }
   const extras: LabelExtra[] = info.extraIngredients ?? []
+  const orphans = orphanIngredientTexts(info, recipeKeys)
+  const scaled = Math.abs(factor - 1) > 1e-9
   const setIngredientText = (key: string, value: string) => persist({ ...info, ingredientTexts: { ...info.ingredientTexts, [key]: value } })
   const setExtra = (i: number, next: LabelExtra) => persist({ ...info, extraIngredients: extras.map((x, j) => (j === i ? next : x)) })
   const toggleAllergen = (a: AllergenId) => {
@@ -263,7 +266,7 @@ export default function LabelPage() {
         </div>
         {overflow && (
           <p className="mt-2 flex items-start gap-2 rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning" role="status">
-            <Icon name="alert" size={16} /> Il testo non sta nel formato {fmt.label.replace('Etichetta ', '')}: oltre la linea rossa andrebbe su una seconda pagina. Scegli un formato più grande o accorcia le note.
+            <Icon name="alert" size={16} /> Il testo non sta nel formato {fmt.label.replace('Etichetta ', '')}: oltre la linea rossa andrebbe su una seconda pagina. Scegli un formato più grande o accorcia le note o i testi degli ingredienti.
           </p>
         )}
         {unconfirmed.length > 0 && (
@@ -286,33 +289,47 @@ export default function LabelPage() {
         <div className="space-y-2">
           {ingredients
             .filter((it) => it.recipeName !== null)
-            .map((it) => {
+            .map((it, idx) => {
               const text = info.ingredientTexts?.[it.key] ?? ''
               return (
                 <div key={it.key} className="grid gap-1 sm:grid-cols-[minmax(8rem,12rem)_1fr] sm:items-center sm:gap-3">
-                  <label htmlFor={`ing-${it.key}`} className="text-sm font-medium text-fg-2">
+                  <label htmlFor={`ing-${idx}`} className="text-sm font-medium text-fg-2">
                     {it.recipeName}
                   </label>
                   <div className="flex items-center gap-2">
-                    <input id={`ing-${it.key}`} className="min-h-10 w-full" value={text} placeholder={it.recipeName ?? ''} onChange={(e) => setIngredientText(it.key, e.target.value)} />
-                    {text && (
+                    <input id={`ing-${idx}`} className="min-h-10 w-full" value={text} placeholder={it.recipeName ?? ''} onChange={(e) => setIngredientText(it.key, e.target.value)} />
+                    {text ? (
                       <button type="button" className="btn-ghost h-10 w-10 shrink-0 p-0" aria-label={`Torna al nome della ricetta per ${it.recipeName}`} title="Torna al nome della ricetta" onClick={() => setIngredientText(it.key, '')}>
                         <Icon name="close" size={16} />
                       </button>
+                    ) : (
+                      <span aria-hidden className="h-10 w-10 shrink-0" />
                     )}
                   </div>
                 </div>
               )
             })}
         </div>
+        {orphans.length > 0 && (
+          <div className="rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning" role="status">
+            <p>Questi testi erano per ingredienti che non sono più nella ricetta (tolti o rinominati) e si perdono al prossimo salvataggio. Se hai rinominato un ingrediente, copia il testo nel suo campo nuovo:</p>
+            <ul className="mt-1 list-disc pl-5">
+              {orphans.map((o) => (
+                <li key={o.key} className="select-all">
+                  {o.text}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         {extras.length > 0 && (
           <div className="space-y-2">
             <h3 className="text-sm font-medium text-fg-2">Aggiunti</h3>
             {extras.map((x, i) => (
-              <div key={i} className="flex flex-wrap items-center gap-2">
+              <div key={x.id ?? `riga-${i}`} className="flex flex-wrap items-center gap-2">
                 <input className="min-h-10 min-w-0 flex-1 basis-56" aria-label={`Ingrediente aggiunto ${i + 1}`} value={x.name} placeholder="glassa (zucchero, albume)" onChange={(e) => setExtra(i, { ...x, name: e.target.value })} />
                 <label className="flex items-center gap-1 text-sm text-fg-2">
-                  <input className="min-h-10 w-24" type="number" min={0} aria-label={`Grammi dell'ingrediente aggiunto ${i + 1}`} value={x.grams ?? ''} onChange={(e) => setExtra(i, { ...x, grams: e.target.value ? Number(e.target.value) : undefined })} placeholder="peso" />
+                  <input className="min-h-10 w-24" type="number" min={0} aria-label={`Grammi dell'ingrediente aggiunto ${i + 1}`} value={x.grams ?? ''} onChange={(e) => setExtra(i, { ...x, grams: Number(e.target.value) > 0 ? Number(e.target.value) : undefined })} placeholder="peso" />
                   g
                 </label>
                 <button type="button" className="btn-ghost h-10 w-10 shrink-0 p-0" aria-label={`Togli l'ingrediente aggiunto ${i + 1}`} title="Togli" onClick={() => persist({ ...info, extraIngredients: extras.filter((_, j) => j !== i) })}>
@@ -320,10 +337,13 @@ export default function LabelPage() {
                 </button>
               </div>
             ))}
-            <p className="text-xs text-muted">I grammi, facoltativi, mettono la voce al suo posto nell'ordine per peso; senza, va dopo quelli pesati.</p>
+            <p className="text-xs text-muted">
+              I grammi, facoltativi, mettono la voce al suo posto nell'ordine per peso; senza, va dopo quelli pesati.
+              {scaled && ` Scrivili per la ricetta a dose normale (×1): con il fattore ×${factor} contano già ×${factor}.`}
+            </p>
           </div>
         )}
-        <button type="button" className="btn-secondary" onClick={() => persist({ ...info, extraIngredients: [...extras, { name: '' }] })}>
+        <button type="button" className="btn-secondary" onClick={() => persist({ ...info, extraIngredients: [...extras, { id: crypto.randomUUID(), name: '' }] })}>
           <Icon name="plus" size={16} /> Aggiungi ingrediente
         </button>
       </section>
