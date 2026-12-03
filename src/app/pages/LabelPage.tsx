@@ -3,7 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '@/data/db'
 import { saveRecipe } from '@/data/repo'
-import { ALLERGENS, allergenLabel, collectAllergens, labelEntries, labelIngredients, labelItems, normalizeIngredientName, pruneLabelInfo, totalGrams, type AllergenId, type LabelExtra, type LabelInfo } from '@/core'
+import { ALLERGENS, allergenLabel, collectAllergens, labelEntries, labelIngredients, labelItems, normalizeIngredientName, pruneLabelInfo, totalGrams, unconfirmedAllergens, type AllergenId, type LabelExtra, type LabelInfo } from '@/core'
 import Icon from '../components/Icon'
 import NotFound from './NotFound'
 
@@ -157,6 +157,7 @@ export default function LabelPage() {
   }
 
   const small = fmt.h < 80
+  const unconfirmed = unconfirmedAllergens(ingredients, info.allergens)
   const allergenList = ALLERGENS.filter((a) => confirmed.has(a.id))
   // Sui formati orizzontali ingredienti e allergeni stanno affiancati, su quelli verticali uno sotto l'altro.
   const landscape = fmt.w > fmt.h
@@ -263,6 +264,11 @@ export default function LabelPage() {
         {overflow && (
           <p className="mt-2 flex items-start gap-2 rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning" role="status">
             <Icon name="alert" size={16} /> Il testo non sta nel formato {fmt.label.replace('Etichetta ', '')}: oltre la linea rossa andrebbe su una seconda pagina. Scegli un formato più grande o accorcia le note.
+          </p>
+        )}
+        {unconfirmed.length > 0 && (
+          <p className="mt-2 flex items-start gap-2 rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning" role="status">
+            <Icon name="alert" size={16} /> Negli ingredienti ci sono allergeni non spuntati: {unconfirmed.map((a) => allergenLabel(a)).join(', ')}. Il riquadro Allergeni dell'etichetta non li elenca: controlla la sezione Allergeni qui sotto.
           </p>
         )}
         <p className="mt-2 text-xs text-muted">Ingredienti in ordine decrescente di peso, ognuno una volta sola anche se compare in più basi, allergeni in grassetto. È un aiuto a scrivere l'etichetta: controlla sempre le etichette dei prodotti che usi e le regole per la vendita.</p>

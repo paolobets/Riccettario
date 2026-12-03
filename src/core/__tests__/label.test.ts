@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Ingredient, Recipe } from '../model'
 import { copyBaseInto } from '../bases'
-import { collectAllergens, detectAllergens, estimateGrams, labelEntries, labelIngredients, labelItems, labelText, pruneLabelInfo, totalGrams } from '../label'
+import { collectAllergens, detectAllergens, estimateGrams, labelEntries, labelIngredients, labelItems, labelText, pruneLabelInfo, totalGrams, unconfirmedAllergens } from '../label'
 import { scaleRecipe } from '../scaling'
 
 describe('allergeni dai nomi', () => {
@@ -138,5 +138,16 @@ describe('ingredienti modificati in etichetta', () => {
   it('pruneLabelInfo toglie testi orfani o vuoti e aggiunte senza nome', () => {
     const p = pruneLabelInfo({ notes: 'n', ingredientTexts: { burro: 'burro di panna', sparito: 'x', zucchero: '' }, extraIngredients: [{ name: '' }] }, ['burro', 'zucchero'])
     expect(p).toEqual({ notes: 'n', ingredientTexts: { burro: 'burro di panna' }, extraIngredients: undefined })
+  })
+})
+
+describe('allergeni riconosciuti ma non confermati', () => {
+  it('con la scelta a mano, segnala quelli che una voce aggiunta porta in più', () => {
+    const e = labelEntries(labelItems(frolla, 1), { allergens: ['glutine', 'latte', 'uova'], extraIngredients: [{ name: 'glassa (zucchero, albume, mandorle)' }] }, 1)
+    expect(unconfirmedAllergens(e, ['glutine', 'latte', 'uova'])).toEqual(['frutta_a_guscio'])
+  })
+  it('senza scelta a mano non segnala niente', () => {
+    const e = labelEntries(labelItems(frolla, 1), { extraIngredients: [{ name: 'mandorle' }] }, 1)
+    expect(unconfirmedAllergens(e, undefined)).toEqual([])
   })
 })

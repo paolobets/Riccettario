@@ -157,6 +157,15 @@ export function collectAllergens(items: LabelItem[]): AllergenId[] {
   return ALLERGEN_IDS.filter((id) => found.has(id))
 }
 
+/**
+ * Allergeni riconosciuti nel testo stampato ma non spuntati nella scelta a mano.
+ * Senza scelta a mano valgono quelli riconosciuti, quindi non manca niente.
+ */
+export function unconfirmedAllergens(items: LabelItem[], confirmed: string[] | undefined): AllergenId[] {
+  if (!confirmed) return []
+  return collectAllergens(items).filter((id) => !confirmed.includes(id))
+}
+
 /** "farina di GRANO, BURRO, NOCI, sale" con gli allergeni in maiuscolo. */
 export function labelText(items: LabelItem[], highlight: (name: string) => string = (n) => n.toUpperCase()): string {
   return items.map((i) => (i.allergens.length > 0 ? highlight(i.name) : i.name)).join(', ')
