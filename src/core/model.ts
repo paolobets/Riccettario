@@ -142,6 +142,19 @@ export interface LabelInfo {
   statement?: string
   /** Se la dicitura va stampata: si può tenere il testo e spegnerla. */
   showStatement?: boolean
+  /**
+   * Testo da stampare al posto del nome dell'ingrediente, solo sull'etichetta.
+   * Chiave: nome normalizzato (`normalizeIngredientName`), come per l'unione dei doppioni.
+   */
+  ingredientTexts?: Record<string, string>
+  /** Ingredienti che la ricetta non ha ma vanno in etichetta (la glassa di un panettone). */
+  extraIngredients?: LabelExtra[]
+}
+
+/** Ingrediente aggiunto solo all'etichetta; i grammi sono per la ricetta a fattore ×1. */
+export interface LabelExtra {
+  name: string
+  grams?: number
 }
 
 /** Origine di una sezione copiata da una Base (vedi `src/core/bases.ts`). */

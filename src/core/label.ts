@@ -3,7 +3,7 @@
  * chiede il regolamento UE 1169/2011), allergeni riconosciuti dai nomi ed evidenziati. È un aiuto a
  * scrivere l'etichetta, non un parere legale: gli allergeni vanno confermati.
  */
-import type { Recipe } from './model'
+import type { LabelInfo, Recipe } from './model'
 import { scaleRecipe, type ScaledIngredient } from './scaling'
 import { isDoseUnit, isMassUnit, isVolumeUnit, toBase } from './units'
 import { normalizeIngredientName } from './shopping'
@@ -70,7 +70,7 @@ export interface LabelItem {
   toTaste: boolean
 }
 
-function sortByWeight(items: LabelItem[]): LabelItem[] {
+function sortByWeight<T extends LabelItem>(items: T[]): T[] {
   return [...items].sort((a, b) => {
     if (a.toTaste !== b.toTaste) return a.toTaste ? 1 : -1
     if (a.grams === null && b.grams === null) return 0
@@ -116,6 +116,39 @@ export function labelIngredients(items: LabelItem[]): LabelItem[] {
   }
   items.forEach(add)
   return sortByWeight([...merged.values()])
+}
+
+/** Voce dell'etichetta con la chiave per le modifiche: nome normalizzato, o `extra:<indice>` per le aggiunte. */
+export interface LabelEntry extends LabelItem {
+  key: string
+  /** Nome venuto dalla ricetta; `null` per le voci aggiunte a mano. */
+  recipeName: string | null
+}
+
+/**
+ * Elenco ingredienti come va stampato: quelli della ricetta, con il testo
+ * riscritto dove c'è, più le voci aggiunte (grammi × fattore). Gli allergeni
+ * si riconoscono dal testo stampato.
+ */
+export function labelEntries(items: LabelItem[], info: LabelInfo | undefined, factor: number): LabelEntry[] {
+  const fromRecipe = labelIngredients(items).map((item): LabelEntry => {
+    const key = normalizeIngredientName(item.name)
+    const text = info?.ingredientTexts?.[key]?.trim()
+    return text ? { ...item, name: text, allergens: detectAllergens(text), key, recipeName: item.name } : { ...item, key, recipeName: item.name }
+  })
+  const extras = (info?.extraIngredients ?? []).flatMap((x, i): LabelEntry[] => {
+    const name = x.name.trim()
+    if (!name) return []
+    return [{ name, grams: x.grams != null ? x.grams * factor : null, allergens: detectAllergens(name), toTaste: false, key: `extra:${i}`, recipeName: null }]
+  })
+  return sortByWeight([...fromRecipe, ...extras])
+}
+
+/** Toglie i testi di ingredienti non più nella ricetta (o vuoti) e le aggiunte senza nome. */
+export function pruneLabelInfo(info: LabelInfo, keys: string[]): LabelInfo {
+  const texts = Object.fromEntries(Object.entries(info.ingredientTexts ?? {}).filter(([k, v]) => keys.includes(k) && v.trim() !== ''))
+  const extras = (info.extraIngredients ?? []).filter((x) => x.name.trim() !== '')
+  return { ...info, ingredientTexts: Object.keys(texts).length ? texts : undefined, extraIngredients: extras.length ? extras : undefined }
 }
 
 /** Tutti gli allergeni presenti, nell'ordine dell'allegato. */
